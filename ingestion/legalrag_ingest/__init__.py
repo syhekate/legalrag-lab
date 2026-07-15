@@ -9,7 +9,9 @@ Two subcommands, run via `python -m legalrag_ingest <command>`:
   per article).
 - ``load``: read a JSONL file produced by ``fetch``, compute embeddings
   (mock or via an OpenAI-compatible embeddings endpoint), and upsert the
-  law + articles into Postgres/pgvector.
+  law + articles into Postgres/pgvector. Article embedding input is
+  ``<law name>\n<bare article content>`` to provide a law-routing signal,
+  while stored article content and Java-side user-query input stay bare.
 """
 
 __all__ = ["__version__"]

@@ -8,7 +8,7 @@ from dataclasses import asdict
 
 import psycopg
 
-from legalrag_ingest.embedding import get_client
+from legalrag_ingest.embedding import embedding_input, get_client
 from legalrag_ingest.fetch import fetch_law, get_oc
 from legalrag_ingest.parse import parse_articles, parse_law_header
 from legalrag_ingest.db import upsert_article, upsert_law
@@ -54,7 +54,7 @@ def cmd_load(args: argparse.Namespace) -> int:
     law_header, articles = _read_jsonl(args.jsonl)
     client = get_client(args.embedding_mode, base_url=args.base_url)
 
-    texts = [a["content"] for a in articles]
+    texts = [embedding_input(law_header["law_name"], a["content"]) for a in articles]
     embeddings = client.embed(texts) if texts else []
 
     with psycopg.connect(args.db) as conn:

@@ -37,6 +37,12 @@ class EmbeddingClient(Protocol):
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+def embedding_input(law_name: str, content: str) -> str:
+    # Article embeddings include the law name as a routing signal; query
+    # embeddings intentionally remain the raw user query.
+    return f"{law_name}\n{content}"
+
+
 def _normalize_text(text: str) -> str:
     return unicodedata.normalize("NFC", text).lower().strip()
 

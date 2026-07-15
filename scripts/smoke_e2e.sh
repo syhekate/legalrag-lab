@@ -3,7 +3,7 @@
 #   1. docker compose up -d db, wait for healthy
 #   2. python venv + ingest the committed fixture JSONL (mock embeddings)
 #   3. build the api jar via scripts/gradle.sh, run it with `docker run --network host`
-#   4. POST /api/search with the exact text of one ingested article
+#   4. POST /api/search with the exact embedding input of one ingested article
 #   5. assert that article's article_no is rank 1
 #   6. tear down (kill api container, compose down)
 #
@@ -19,8 +19,10 @@ API_CONTAINER_NAME="legalrag-api-smoke"
 API_PORT=8080
 API_HEALTH_URL="http://localhost:${API_PORT}/api/search"
 
-# Exact content of 제2조 (정의) from the committed fixture — used as the query.
-QUERY_TEXT='제2조(정의)
+# The law-name line mirrors ingestion's embedding input, preserving the mock
+# embedding's exact-match score of 1.0 for this smoke-test query.
+QUERY_TEXT='근로기준법
+제2조(정의)
 ① 이 법에서 사용하는 용어의 뜻은 다음과 같다. <개정 2018.3.20, 2019.1.15, 2020.5.26>
 1.  "근로자"란 직업의 종류와 관계없이 임금을 목적으로 사업이나 사업장에 근로를 제공하는 사람을 말한다.
 2.  "사용자"란 사업주 또는 사업 경영 담당자, 그 밖에 근로자에 관한 사항에 대하여 사업주를 위하여 행위하는 자를 말한다.

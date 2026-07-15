@@ -2,7 +2,12 @@
 import math
 import unittest
 
-from legalrag_ingest.embedding import EMBEDDING_DIM, MockEmbeddingClient, mock_embed_one
+from legalrag_ingest.embedding import (
+    EMBEDDING_DIM,
+    MockEmbeddingClient,
+    embedding_input,
+    mock_embed_one,
+)
 
 
 class MockEmbeddingTest(unittest.TestCase):
@@ -19,6 +24,13 @@ class MockEmbeddingTest(unittest.TestCase):
         v1 = mock_embed_one("동일한 텍스트")
         v2 = mock_embed_one("동일한 텍스트")
         self.assertEqual(v1, v2)
+
+    def test_embedding_input_is_deterministic_with_law_name_prefix(self):
+        first = embedding_input("스토킹범죄의 처벌 등에 관한 법률", "제1조(목적) 본문")
+        second = embedding_input("스토킹범죄의 처벌 등에 관한 법률", "제1조(목적) 본문")
+
+        self.assertEqual(first, "스토킹범죄의 처벌 등에 관한 법률\n제1조(목적) 본문")
+        self.assertEqual(mock_embed_one(first), mock_embed_one(second))
 
     def test_normalization_insensitive_to_case_and_whitespace(self):
         v1 = mock_embed_one("Worker")
