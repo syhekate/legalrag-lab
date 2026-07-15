@@ -26,3 +26,9 @@ api/.gradle/
 .idea/
 *.iml
 .vscode/
+
+# web/eval artifacts
+web/node_modules/
+web/dist/
+eval/.venv/
+eval/results/
