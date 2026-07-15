@@ -13,26 +13,46 @@ public class SearchService {
 
 	private final EmbeddingClient embeddingClient;
 	private final ArticleRepository articleRepository;
+	private final SearchProperties searchProperties;
 
-	public SearchService(EmbeddingClient embeddingClient, ArticleRepository articleRepository) {
+	public SearchService(
+			EmbeddingClient embeddingClient,
+			ArticleRepository articleRepository,
+			SearchProperties searchProperties) {
 		this.embeddingClient = embeddingClient;
 		this.articleRepository = articleRepository;
+		this.searchProperties = searchProperties;
 	}
 
 	public SearchResponse search(String query, Integer requestedTopK) {
 		int topK = resolveTopK(requestedTopK);
 		float[] queryEmbedding = embeddingClient.embed(query);
 
-		List<ArticleResult> results = articleRepository.searchByEmbedding(queryEmbedding, topK).stream()
-				.map(row -> new ArticleResult(
-						row.lawName(),
-						row.articleNo(),
-						row.articleTitle(),
-						truncate(row.content(), SNIPPET_MAX_LENGTH),
-						row.sourceUrl(),
-						1.0 - row.cosineDistance()
-				))
-				.toList();
+		List<ArticleResult> results;
+		if (searchProperties.isHybrid()) {
+			results = articleRepository.searchHybrid(
+					queryEmbedding, query, topK, searchProperties.getDenseWeight()).stream()
+					.map(row -> new ArticleResult(
+							row.lawName(),
+							row.articleNo(),
+							row.articleTitle(),
+							truncate(row.content(), SNIPPET_MAX_LENGTH),
+							row.sourceUrl(),
+							row.score()
+					))
+					.toList();
+		} else {
+			results = articleRepository.searchByEmbedding(queryEmbedding, topK).stream()
+					.map(row -> new ArticleResult(
+							row.lawName(),
+							row.articleNo(),
+							row.articleTitle(),
+							truncate(row.content(), SNIPPET_MAX_LENGTH),
+							row.sourceUrl(),
+							1.0 - row.cosineDistance()
+					))
+					.toList();
+		}
 
 		return new SearchResponse(query, results);
 	}

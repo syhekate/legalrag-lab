@@ -87,9 +87,15 @@ scripts/gradle.sh bootRun
 |---|---|---|
 | `legalrag.embedding.mode` | `mock` | `LEGALRAG_EMBEDDING_MODE` |
 | `legalrag.embedding.base-url` | `http://localhost:8081` | `LEGALRAG_EMBEDDING_BASE_URL` |
+| `legalrag.search.mode` | `dense` | `LEGALRAG_SEARCH_MODE` |
+| `legalrag.search.dense-weight` | `0.7` | `LEGALRAG_SEARCH_DENSE_WEIGHT` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/legalrag` | `DB_URL` |
 | `spring.datasource.username` | `legalrag` | `DB_USER` |
 | `spring.datasource.password` | `legalrag` | `DB_PASSWORD` |
+
+### 검색 모드
+
+`LEGALRAG_SEARCH_MODE=dense`(기본값)는 pgvector 코사인 유사도만 사용합니다. `hybrid`는 코사인 유사도와 `pg_trgm`의 본문 키워드 유사도를 함께 계산하며, 응답의 `score`에는 두 신호를 합친 점수가 반환됩니다. `LEGALRAG_SEARCH_DENSE_WEIGHT`로 dense 신호의 가중치를 조절할 수 있고 기본값은 `0.7`입니다. 즉 hybrid 점수는 `dense_weight × cosine_similarity + (1 - dense_weight) × trgm_similarity`입니다.
 
 ### 5. 스모크 E2E 테스트
 

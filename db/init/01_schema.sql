@@ -4,6 +4,10 @@
 -- for an exact (brute-force) nearest-neighbor scan via `<=>` (cosine distance).
 
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Existing DB volumes must apply the pg_trgm extension and GIN index manually;
+-- Docker init scripts run only when a fresh volume is initialized.
 
 -- mst (법령일련번호) is the natural key used by the ingestion `load` upsert
 -- (ON CONFLICT (mst) ...), so it must be unique even though the spec only
@@ -27,3 +31,6 @@ CREATE TABLE IF NOT EXISTS article (
     embedding       VECTOR(1024),
     CONSTRAINT uq_article_law_no UNIQUE (law_id, article_no)
 );
+
+CREATE INDEX IF NOT EXISTS idx_article_content_trgm
+    ON article USING gin (content gin_trgm_ops);

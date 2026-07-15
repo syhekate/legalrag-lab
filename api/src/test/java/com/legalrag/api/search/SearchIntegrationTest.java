@@ -38,11 +38,16 @@ class SearchIntegrationTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private SearchProperties searchProperties;
+
 	private long lawId;
 
 	@BeforeEach
 	void seedData() {
 		cleanup();
+		searchProperties.setMode(SearchProperties.Mode.DENSE);
+		searchProperties.setDenseWeight(0.7);
 
 		lawId = jdbcTemplate.queryForObject(
 				"INSERT INTO law (law_name, mst, promulgation_no, effective_date, source_url) " +
@@ -63,7 +68,10 @@ class SearchIntegrationTest {
 	}
 
 	private void insertArticle(String articleNo, String title, String content) {
-		float[] embedding = MockEmbeddingClient.mockEmbed(content);
+		insertArticle(articleNo, title, content, MockEmbeddingClient.mockEmbed(content));
+	}
+
+	private void insertArticle(String articleNo, String title, String content, float[] embedding) {
 		jdbcTemplate.update(
 				"INSERT INTO article (law_id, article_no, article_title, content, source_url, embedding) " +
 						"VALUES (?, ?, ?, ?, ?, ?::vector)",
@@ -84,6 +92,46 @@ class SearchIntegrationTest {
 		return sb.toString();
 	}
 
+	private static float[] withCosineSimilarity(float[] vector, double targetSimilarity) {
+		double norm = 0.0;
+		for (float value : vector) {
+			norm += value * value;
+		}
+		norm = Math.sqrt(norm);
+
+		double[] unit = new double[vector.length];
+		int basisIndex = 0;
+		for (int i = 0; i < vector.length; i++) {
+			unit[i] = vector[i] / norm;
+			if (Math.abs(unit[i]) < Math.abs(unit[basisIndex])) {
+				basisIndex = i;
+			}
+		}
+
+		double projection = unit[basisIndex];
+		double orthogonalNorm = Math.sqrt(1.0 - projection * projection);
+		double orthogonalWeight = Math.sqrt(1.0 - targetSimilarity * targetSimilarity);
+		float[] result = new float[vector.length];
+		for (int i = 0; i < vector.length; i++) {
+			double basisValue = i == basisIndex ? 1.0 : 0.0;
+			double orthogonal = (basisValue - projection * unit[i]) / orthogonalNorm;
+			result[i] = (float) (targetSimilarity * unit[i] + orthogonalWeight * orthogonal);
+		}
+		return result;
+	}
+
+	private static double cosineSimilarity(float[] left, float[] right) {
+		double dot = 0.0;
+		double leftNorm = 0.0;
+		double rightNorm = 0.0;
+		for (int i = 0; i < left.length; i++) {
+			dot += left[i] * right[i];
+			leftNorm += left[i] * left[i];
+			rightNorm += right[i] * right[i];
+		}
+		return dot / Math.sqrt(leftNorm * rightNorm);
+	}
+
 	@Test
 	void exactTextQueryReturnsItsOwnArticleFirstWithScoreNearOne() {
 		String exactText = "이 법에서 근로자란 임금을 목적으로 근로를 제공하는 사람을 말한다.";
@@ -97,5 +145,33 @@ class SearchIntegrationTest {
 		ArticleResult top = response.results().get(0);
 		assertThat(top.articleNo()).isEqualTo("2");
 		assertThat(top.score()).isCloseTo(1.0, org.assertj.core.data.Offset.offset(0.001));
+	}
+
+	@Test
+	void hybridModeLetsExactKeywordMatchBeatHigherCosineArticle() {
+		String query = "따라와요";
+		float[] queryEmbedding = MockEmbeddingClient.mockEmbed(query);
+		float[] keywordEmbedding = withCosineSimilarity(queryEmbedding, 0.95);
+		insertArticle("4", "스토킹 행위", query, keywordEmbedding);
+		insertArticle("5", "임금 지급", "임금 체불 조항입니다.", queryEmbedding);
+		assertThat(cosineSimilarity(keywordEmbedding, queryEmbedding))
+				.isLessThan(cosineSimilarity(queryEmbedding, queryEmbedding));
+
+		SearchRequest request = new SearchRequest(query, 5);
+		SearchResponse denseResponse = restTemplate.postForObject(
+				"http://localhost:" + port + "/api/search", request, SearchResponse.class);
+		assertThat(denseResponse).isNotNull();
+		assertThat(denseResponse.results().get(0).articleNo()).isEqualTo("5");
+
+		searchProperties.setMode(SearchProperties.Mode.HYBRID);
+
+		SearchResponse response = restTemplate.postForObject(
+				"http://localhost:" + port + "/api/search", request, SearchResponse.class);
+
+		assertThat(response).isNotNull();
+		assertThat(response.results()).isNotEmpty();
+		ArticleResult top = response.results().get(0);
+		assertThat(top.articleNo()).isEqualTo("4");
+		assertThat(top.score()).isCloseTo(0.965, org.assertj.core.data.Offset.offset(0.001));
 	}
 }
