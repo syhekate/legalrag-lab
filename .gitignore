@@ -1,0 +1,28 @@
+# Python
+ingestion/.venv/
+ingestion/venv/
+**/__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Java / Gradle
+api/build/
+api/.gradle/
+.gradle/
+**/build/
+
+# Data outputs
+*.jsonl
+!ingestion/legalrag_ingest/tests/fixtures/*.jsonl
+!scripts/fixtures/*.jsonl
+
+# Env / secrets
+.env
+*.env
+
+# OS / editor
+.DS_Store
+.idea/
+*.iml
+.vscode/

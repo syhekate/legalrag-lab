@@ -1,0 +1,31 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: legalrag-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: legalrag
+      POSTGRES_USER: legalrag
+      POSTGRES_PASSWORD: legalrag
+    ports:
+      - "5432:5432"
+    volumes:
+      - legalrag-db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legalrag -d legalrag"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks:
+      - legalrag-net
+
+networks:
+  # Named explicitly (rather than relying on the Compose-project-derived
+  # default network name) so scripts/smoke_e2e.sh can attach the
+  # separately-`docker run`-launched api container to it reliably.
+  legalrag-net:
+    name: legalrag-net
+
+volumes:
+  legalrag-db-data:
