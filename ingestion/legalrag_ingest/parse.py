@@ -68,15 +68,32 @@ def resolve_mst(search_json: dict, prefer_current: bool = True) -> str:
     return str(entries[0]["법령일련번호"])
 
 
-def _flatten_ho(ho: dict) -> str:
-    lines = [ho.get("호내용", "")]
+def _as_text(value) -> str:
+    """Normalize a content field to text.
+
+    Real lawService.do responses sometimes deliver 조문내용/항내용/호내용/목내용
+    as a list of strings (multi-run text) instead of a single string.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return "\n".join(_as_text(v) for v in value if v is not None)
+    return str(value)
+
+
+def _flatten_ho(ho) -> str:
+    if not isinstance(ho, dict):
+        return _as_text(ho)
+    lines = [_as_text(ho.get("호내용"))]
     for mok in _as_list(ho.get("목")):
-        lines.append(mok.get("목내용", ""))
+        lines.append(_as_text(mok.get("목내용")) if isinstance(mok, dict) else _as_text(mok))
     return "\n".join(line for line in lines if line)
 
 
-def _flatten_hang(hang: dict) -> str:
-    lines = [hang.get("항내용", "")]
+def _flatten_hang(hang) -> str:
+    if not isinstance(hang, dict):
+        return _as_text(hang)
+    lines = [_as_text(hang.get("항내용"))]
     for ho in _as_list(hang.get("호")):
         lines.append(_flatten_ho(ho))
     return "\n".join(line for line in lines if line)
@@ -134,7 +151,7 @@ def parse_articles(law_json: dict) -> list[Article]:
         if unit.get("조문여부") != "조문":
             continue
 
-        lines = [unit.get("조문내용", "")]
+        lines = [_as_text(unit.get("조문내용"))]
         for hang in _as_list(unit.get("항")):
             lines.append(_flatten_hang(hang))
         content = "\n".join(line for line in lines if line)

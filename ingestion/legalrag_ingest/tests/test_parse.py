@@ -93,3 +93,38 @@ class ResolveMstTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestListValuedContentFields(unittest.TestCase):
+    """Real lawService.do responses can deliver 항내용/호내용/목내용 as a list
+    of strings (observed 2026-07-15 on 근로기준법 MST 265959)."""
+
+    def test_hang_content_as_list(self):
+        law_json = {
+            "법령": {
+                "기본정보": {"법령명_한글": "테스트법"},
+                "조문": {
+                    "조문단위": [
+                        {
+                            "조문여부": "조문",
+                            "조문번호": "1",
+                            "조문제목": "목적",
+                            "조문내용": ["제1조(목적)", "이 법은 테스트를 목적으로 한다."],
+                            "항": [
+                                {
+                                    "항내용": ["① 첫째 줄", "둘째 줄"],
+                                    "호": [
+                                        {"호내용": ["1. 가나", "다라"], "목": ["가. 목텍스트"]}
+                                    ],
+                                }
+                            ],
+                        }
+                    ]
+                },
+            }
+        }
+        articles = parse_articles(law_json)
+        self.assertEqual(len(articles), 1)
+        content = articles[0].content
+        for expected in ("제1조(목적)", "① 첫째 줄", "둘째 줄", "1. 가나", "다라", "가. 목텍스트"):
+            self.assertIn(expected, content)
