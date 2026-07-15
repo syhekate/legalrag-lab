@@ -17,6 +17,11 @@ legalrag:
   search:
     mode: ${LEGALRAG_SEARCH_MODE:dense}             # dense | hybrid
     dense-weight: ${LEGALRAG_SEARCH_DENSE_WEIGHT:0.7}
+  llm:
+    enabled: ${LEGALRAG_LLM_ENABLED:false}
+    base-url: ${LEGALRAG_LLM_BASE_URL:http://localhost:8082}
+    model: ${LEGALRAG_LLM_MODEL:local}
+    timeout-ms: ${LEGALRAG_LLM_TIMEOUT_MS:8000}
 
 server:
   port: ${SERVER_PORT:8080}

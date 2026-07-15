@@ -89,6 +89,10 @@ scripts/gradle.sh bootRun
 | `legalrag.embedding.base-url` | `http://localhost:8081` | `LEGALRAG_EMBEDDING_BASE_URL` |
 | `legalrag.search.mode` | `dense` | `LEGALRAG_SEARCH_MODE` |
 | `legalrag.search.dense-weight` | `0.7` | `LEGALRAG_SEARCH_DENSE_WEIGHT` |
+| `legalrag.llm.enabled` | `false` | `LEGALRAG_LLM_ENABLED` |
+| `legalrag.llm.base-url` | `http://localhost:8082` | `LEGALRAG_LLM_BASE_URL` |
+| `legalrag.llm.model` | `local` | `LEGALRAG_LLM_MODEL` |
+| `legalrag.llm.timeout-ms` | `8000` | `LEGALRAG_LLM_TIMEOUT_MS` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/legalrag` | `DB_URL` |
 | `spring.datasource.username` | `legalrag` | `DB_USER` |
 | `spring.datasource.password` | `legalrag` | `DB_PASSWORD` |
@@ -96,6 +100,14 @@ scripts/gradle.sh bootRun
 ### 검색 모드
 
 `LEGALRAG_SEARCH_MODE=dense`(기본값)는 pgvector 코사인 유사도만 사용합니다. `hybrid`는 코사인 유사도와 `pg_trgm`의 본문 키워드 유사도를 함께 계산하며, 응답의 `score`에는 두 신호를 합친 점수가 반환됩니다. `LEGALRAG_SEARCH_DENSE_WEIGHT`로 dense 신호의 가중치를 조절할 수 있고 기본값은 `0.7`입니다. 즉 hybrid 점수는 `dense_weight × cosine_similarity + (1 - dense_weight) × trgm_similarity`입니다.
+
+### 답변 가능성 게이트
+
+검색 점수만으로는 범위 밖 질문을 구분하기 어렵습니다. 측정된 코사인 점수 범위가 부정(범위 밖) 질문에서 `0.42–0.60`, 긍정 질문에서 `0.44–0.61`로 겹치기 때문입니다. `LEGALRAG_LLM_ENABLED=true`로 설정하면 검색 후 로컬 OpenAI 호환 LLM의 `/v1/chat/completions`를 호출해, 상위 조문에 질문에 답할 직접 근거가 있는지를 판정합니다. 판정 정책은 **관련 조문은 있으나 직접 근거 없음 → `false`**입니다.
+
+게이트가 활성화되면 응답에 `answerable` boolean이 포함됩니다. 검색 결과가 없으면 LLM을 호출하지 않고 `false`를 반환합니다. 게이트가 비활성화되었거나 LLM 호출/응답 판정에 실패하면 이 필드를 생략하여 기존 클라이언트와의 호환성을 유지합니다. 실제 로컬 LLM 주소는 `LEGALRAG_LLM_BASE_URL`로 주입해야 합니다.
+
+`answerable`은 검색 결과에 직접 근거가 있는지를 돕는 자동 판정일 뿐이며, **법률상담이나 변호사의 법적 판단을 대체하지 않습니다.**
 
 ### 5. 스모크 E2E 테스트
 
@@ -116,6 +128,7 @@ curl -X POST http://localhost:8080/api/search \
 ```json
 {
   "query": "근로자의 정의가 궁금해요",
+  "answerable": true,
   "results": [
     {
       "lawName": "근로기준법",
@@ -129,7 +142,7 @@ curl -X POST http://localhost:8080/api/search \
 }
 ```
 
-(P1의 mock 임베딩 모드에서는 `score`가 의미론적 관련도를 반영하지 않습니다 — 배관 검증용입니다. 완전히 같은 텍스트를 질의하면 자기 자신에 대해 score ≈ 1.0이 나오는 성질만 보장합니다.)
+(P1의 mock 임베딩 모드에서는 `score`가 의미론적 관련도를 반영하지 않습니다 — 배관 검증용입니다. 완전히 같은 텍스트를 질의하면 자기 자신에 대해 score ≈ 1.0이 나오는 성질만 보장합니다.) `answerable`은 위 설정으로 게이트를 활성화한 경우에만 포함됩니다.
 
 `query`가 비어 있으면 400 (Problem Detail)을 반환합니다.
 
@@ -163,7 +176,7 @@ DB_URL=jdbc:postgresql://localhost:5432/legalrag DB_USER=legalrag DB_PASSWORD=le
 
 ## 로드맵
 
-- **P2**: BGE-M3 실연결 (`--embedding-mode openai`를 실제 서빙 엔드포인트로 검증), answerability gate(검색 결과가 질문에 답이 될 만한지 판별), 검색 품질 평가 리포트
+- **P2**: BGE-M3 실연결 (`--embedding-mode openai`를 실제 서빙 엔드포인트로 검증), 검색 품질 평가 리포트
 - **P3**: Vue 기반 검색 UI
 
 ---

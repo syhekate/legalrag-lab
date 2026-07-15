@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.legalrag.api.embedding.EmbeddingClient;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +21,8 @@ class SearchServiceTest {
 	private EmbeddingClient embeddingClient;
 	private ArticleRepository articleRepository;
 	private SearchProperties searchProperties;
+	private LlmProperties llmProperties;
+	private AnswerabilityClient answerabilityClient;
 	private SearchService searchService;
 
 	@BeforeEach
@@ -27,7 +30,10 @@ class SearchServiceTest {
 		embeddingClient = mock(EmbeddingClient.class);
 		articleRepository = mock(ArticleRepository.class);
 		searchProperties = new SearchProperties();
-		searchService = new SearchService(embeddingClient, articleRepository, searchProperties);
+		llmProperties = new LlmProperties();
+		answerabilityClient = mock(AnswerabilityClient.class);
+		searchService = new SearchService(
+				embeddingClient, articleRepository, searchProperties, llmProperties, answerabilityClient);
 	}
 
 	@Test
@@ -57,8 +63,10 @@ class SearchServiceTest {
 			assertThat(result.articleNo()).isEqualTo("2");
 			assertThat(result.score()).isEqualTo(0.82);
 		});
+		assertThat(response.answerable()).isNull();
 		verify(articleRepository).searchHybrid(embedding, "따라와요", 3, 0.7);
 		verify(articleRepository, never()).searchByEmbedding(any(float[].class), anyInt());
+		verify(answerabilityClient, never()).judge(anyString(), any());
 	}
 
 	@Test
@@ -77,5 +85,52 @@ class SearchServiceTest {
 		verify(articleRepository).searchByEmbedding(embedding, 5);
 		verify(articleRepository, never()).searchHybrid(
 				any(float[].class), anyString(), anyInt(), eq(0.7));
+	}
+
+	@Test
+	void disabledGateOmitsAnswerableAndDoesNotCallClient() {
+		float[] embedding = new float[]{0.1f, 0.2f};
+		when(embeddingClient.embed("근로자 정의")).thenReturn(embedding);
+		when(articleRepository.searchByEmbedding(embedding, 5)).thenReturn(List.of(
+				new ArticleRow(
+						"근로기준법", "2", "정의", "근로자란 임금을 목적으로 근로를 제공하는 사람이다.",
+						"https://example.com/2", 0.1)
+		));
+
+		SearchResponse response = searchService.search("근로자 정의", 5);
+
+		assertThat(response.answerable()).isNull();
+		verify(answerabilityClient, never()).judge(anyString(), any());
+	}
+
+	@Test
+	void enabledGateSetsAnswerableFromClientJudgment() {
+		float[] embedding = new float[]{0.1f, 0.2f};
+		llmProperties.setEnabled(true);
+		when(embeddingClient.embed("근로자 정의")).thenReturn(embedding);
+		when(articleRepository.searchByEmbedding(embedding, 5)).thenReturn(List.of(
+				new ArticleRow(
+						"근로기준법", "2", "정의", "근로자는 임금을 목적으로 근로를 제공하는 사람이다.",
+						"https://example.com/2", 0.1)
+		));
+		when(answerabilityClient.judge(eq("근로자 정의"), any())).thenReturn(Optional.of(true));
+
+		SearchResponse response = searchService.search("근로자 정의", 5);
+
+		assertThat(response.answerable()).isTrue();
+		verify(answerabilityClient).judge(eq("근로자 정의"), any());
+	}
+
+	@Test
+	void enabledGateMarksEmptyResultsUnanswerableWithoutClientCall() {
+		float[] embedding = new float[]{0.1f, 0.2f};
+		llmProperties.setEnabled(true);
+		when(embeddingClient.embed("검색 결과 없음")).thenReturn(embedding);
+		when(articleRepository.searchByEmbedding(embedding, 5)).thenReturn(List.of());
+
+		SearchResponse response = searchService.search("검색 결과 없음", null);
+
+		assertThat(response.answerable()).isFalse();
+		verify(answerabilityClient, never()).judge(anyString(), any());
 	}
 }

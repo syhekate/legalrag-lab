@@ -1,6 +1,7 @@
 package com.legalrag.api.search;
 
 import com.legalrag.api.embedding.EmbeddingClient;
+import com.legalrag.api.search.AnswerabilityClient.ArticleEvidence;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -14,14 +15,20 @@ public class SearchService {
 	private final EmbeddingClient embeddingClient;
 	private final ArticleRepository articleRepository;
 	private final SearchProperties searchProperties;
+	private final LlmProperties llmProperties;
+	private final AnswerabilityClient answerabilityClient;
 
 	public SearchService(
 			EmbeddingClient embeddingClient,
 			ArticleRepository articleRepository,
-			SearchProperties searchProperties) {
+			SearchProperties searchProperties,
+			LlmProperties llmProperties,
+			AnswerabilityClient answerabilityClient) {
 		this.embeddingClient = embeddingClient;
 		this.articleRepository = articleRepository;
 		this.searchProperties = searchProperties;
+		this.llmProperties = llmProperties;
+		this.answerabilityClient = answerabilityClient;
 	}
 
 	public SearchResponse search(String query, Integer requestedTopK) {
@@ -29,9 +36,11 @@ public class SearchService {
 		float[] queryEmbedding = embeddingClient.embed(query);
 
 		List<ArticleResult> results;
+		List<ArticleEvidence> evidence;
 		if (searchProperties.isHybrid()) {
-			results = articleRepository.searchHybrid(
-					queryEmbedding, query, topK, searchProperties.getDenseWeight()).stream()
+			List<ScoredArticleRow> rows = articleRepository.searchHybrid(
+					queryEmbedding, query, topK, searchProperties.getDenseWeight());
+			results = rows.stream()
 					.map(row -> new ArticleResult(
 							row.lawName(),
 							row.articleNo(),
@@ -41,8 +50,13 @@ public class SearchService {
 							row.score()
 					))
 					.toList();
+			evidence = rows.stream()
+					.map(row -> new ArticleEvidence(
+							row.lawName(), row.articleNo(), row.articleTitle(), row.content()))
+					.toList();
 		} else {
-			results = articleRepository.searchByEmbedding(queryEmbedding, topK).stream()
+			List<ArticleRow> rows = articleRepository.searchByEmbedding(queryEmbedding, topK);
+			results = rows.stream()
 					.map(row -> new ArticleResult(
 							row.lawName(),
 							row.articleNo(),
@@ -52,9 +66,20 @@ public class SearchService {
 							1.0 - row.cosineDistance()
 					))
 					.toList();
+			evidence = rows.stream()
+					.map(row -> new ArticleEvidence(
+							row.lawName(), row.articleNo(), row.articleTitle(), row.content()))
+					.toList();
 		}
 
-		return new SearchResponse(query, results);
+		Boolean answerable = null;
+		if (llmProperties.isEnabled()) {
+			answerable = results.isEmpty()
+					? false
+					: answerabilityClient.judge(query, evidence).orElse(null);
+		}
+
+		return new SearchResponse(query, results, answerable);
 	}
 
 	static int resolveTopK(Integer requested) {

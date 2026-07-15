@@ -44,7 +44,8 @@ class SearchControllerTest {
 				.andExpect(jsonPath("$.results", hasSize(1)))
 				.andExpect(jsonPath("$.results[0].lawName").value("근로기준법"))
 				.andExpect(jsonPath("$.results[0].articleNo").value("2"))
-				.andExpect(jsonPath("$.results[0].score").value(0.98));
+				.andExpect(jsonPath("$.results[0].score").value(0.98))
+				.andExpect(jsonPath("$.answerable").doesNotExist());
 	}
 
 	@Test
