@@ -1,27 +1,27 @@
-# ★사람 검수 필요★ 아래 기대 조문은 평가 실행 전에 현행 법령 원문과 대조해 확정하세요.
+# 사람 검수 완료 (2026-07-15, 빠게뜨) — 검수 제안·판정 기록: 볼트 "20 Projects/Portfolio/[허니] LegalRAG_평가라벨_검수제안_2026-07-15.md"
 meta:
-  version: "1.0.0"
+  version: "1.1.0"
   date: "2026-07-15"
-  notes: "6개 법률 코퍼스용 black-box 검색 평가 초안. allow-list 중 하나라도 나오면 적중. confidence는 작성자 지식 기준이므로 사람 검수 필수."
+  notes: "6개 법률 코퍼스용 black-box 검색 평가 골든셋. allow-list 중 하나라도 나오면 적중. v1.1.0 = 1차 실측 기반 사람 검수 반영 (제안 15건 중 14건 승인)."
 positive:
   - id: wage_01
     scenario: "임금 체불"
     query: "사장님이 두 달째 월급을 안 주는데 어떻게 받을 수 있나요?"
     expected_evidence:
       - law: "근로기준법"
-        articles: ["43", "36"] # confidence: 높음 — 임금 지급, 퇴직 시 금품 청산
+        articles: ["43", "36", "43의8", "37"] # 검수 승인: 43의8 체불 손배, 37 지연이자 (109 벌칙은 거부)
   - id: wage_02
     scenario: "임금 체불"
     query: "퇴사한 지 한 달이 넘었는데 마지막 급여와 퇴직할 때 받을 돈을 못 받았어요."
     expected_evidence:
       - law: "근로기준법"
-        articles: ["36", "43"] # confidence: 높음 — 퇴직 후 금품 청산, 임금 지급
+        articles: ["36", "43", "37"] # 검수 승인: 37 퇴직 후 지연이자 — 직접 답
   - id: wage_03
     scenario: "임금 체불"
     query: "급여일마다 일부만 입금하고 나머지는 계속 미루는 회사도 문제인가요?"
     expected_evidence:
       - law: "근로기준법"
-        articles: ["43", "36"] # confidence: 중간 — 43조 직접 관련, 36조는 퇴직 시에만 관련
+        articles: ["43", "43의8"] # 검수 승인: 43의8 추가, 36 제거 (재직 중 상황이라 부적합)
   - id: privacy_01
     scenario: "개인정보 무단 공개"
     query: "가게가 제 동의 없이 이름과 전화번호를 다른 업체에 넘겼어요."
@@ -33,61 +33,51 @@ positive:
     query: "직원이 손님 명단을 인터넷에 올려서 주소와 연락처가 다 보입니다."
     expected_evidence:
       - law: "개인정보 보호법"
-        articles: ["59", "71", "17"] # confidence: 중간 — 누설은 59조, 71조·17조 적용 범위 검수 필요
+        articles: ["59", "71", "17", "34의2"] # 검수 승인: 34의2 노출 정보 삭제·차단 추가
   - id: privacy_03
     scenario: "개인정보 무단 공개"
     query: "단체 채팅방에 제 주민번호가 적힌 서류 사진을 허락 없이 공유했어요."
     expected_evidence:
       - law: "개인정보 보호법"
-        articles: ["59", "71", "17"] # confidence: 중간 — 행위자·처리 경위에 따른 적용 범위 검수 필요
+        articles: ["59", "71", "17", "24의2"] # 검수 승인: 24의2 주민등록번호 처리 제한 추가
   - id: stalking_01
     scenario: "스토킹"
     query: "헤어진 사람이 싫다고 했는데도 집 앞에서 계속 기다리고 따라와요."
     expected_evidence:
       - law: "스토킹범죄의 처벌 등에 관한 법률"
-        articles: ["2", "18"] # confidence: 높음 — 정의·벌칙
-      - law: "스토킹방지 및 피해자보호 등에 관한 법률"
-        articles: ["3"] # confidence: 중간 — 국가 등의 책무이며 직접 구제 근거는 아님
+        articles: ["2", "18", "4", "9"] # 검수 승인: 4 긴급응급조치·9 잠정조치 추가, 방지법 3(국가 책무) 제거
   - id: stalking_02
     scenario: "스토킹"
     query: "모르는 사람이 매일 같은 시간에 찾아와 문자를 수십 통 보내서 무서워요."
     expected_evidence:
       - law: "스토킹범죄의 처벌 등에 관한 법률"
-        articles: ["2", "18"] # confidence: 높음 — 접근·연락 정의와 벌칙
-      - law: "스토킹방지 및 피해자보호 등에 관한 법률"
-        articles: ["3"] # confidence: 중간 — 피해자 보호 관련 국가 등의 책무
+        articles: ["2", "18", "4", "9"] # 검수 승인: 4·9 추가, 방지법 3 제거
   - id: stalking_03
     scenario: "스토킹"
     query: "상대가 거절했는데도 계속 선물을 두고 직장 근처를 맴돌면 처벌받나요?"
     expected_evidence:
       - law: "스토킹범죄의 처벌 등에 관한 법률"
-        articles: ["2", "18"] # confidence: 높음 — 물건 도달·배회 정의와 벌칙
-      - law: "스토킹방지 및 피해자보호 등에 관한 법률"
-        articles: ["3"] # confidence: 중간 — 국가 등의 책무
+        articles: ["2", "18"] # 검수 승인: 방지법 3 제거, 처벌법 2·18 유지
   - id: jeonse_01
     scenario: "전세보증금 미반환"
     query: "계약이 끝났는데 집주인이 전세금을 돌려주지 않아요."
     expected_evidence:
       - law: "주택임대차보호법"
-        articles: ["3의2", "3", "8"] # confidence: 중간 — 3의2·3 직접 관련, 8은 소액보증금 요건부
-      - law: "전세사기피해자 지원 및 주거안정에 관한 특별법"
-        articles: ["2"] # confidence: 중간 — 일반 미반환이 피해자 정의를 충족하는지는 별도 판단
+        articles: ["3의2", "3", "8", "3의3"] # 검수 승인: 3의3 임차권등기명령 추가, 특별법 2(정의) 제거
   - id: jeonse_02
     scenario: "전세보증금 미반환"
     query: "살던 집이 경매로 넘어갔는데 보증금을 먼저 돌려받을 수 있을까요?"
     expected_evidence:
       - law: "주택임대차보호법"
-        articles: ["3의2", "8", "3"] # confidence: 높음 — 보증금 회수·소액 최우선변제·대항요건
-      - law: "전세사기피해자 지원 및 주거안정에 관한 특별법"
-        articles: ["2"] # confidence: 중간 — 특별법상 피해자 요건 정의
+        articles: ["3의2", "8", "3"] # 검수 승인: 특별법 2(정의) 제거 — 일반 경매는 사기 아님
   - id: jeonse_03
     scenario: "전세보증금 미반환"
     query: "집주인이 여러 세입자 돈을 떼먹고 잠적했는데 전세사기 도움을 받을 수 있나요?"
     expected_evidence:
       - law: "전세사기피해자 지원 및 주거안정에 관한 특별법"
-        articles: ["2"] # confidence: 높음 — 전세사기피해자 등 정의
+        articles: ["2", "3", "14", "25", "27"] # 검수 승인: 3 요건·14 결정·25 매입·27 금융지원 추가
       - law: "주택임대차보호법"
-        articles: ["3의2", "3", "8"] # confidence: 중간 — 8조는 소액보증금 요건부
+        articles: ["3의2", "3", "8"] # 유지
 negative:
   - {id: negative_01, scenario: "범위 밖", query: "협의이혼을 하려면 어떤 서류와 절차가 필요한가요?", expected: "abstain"}
   - {id: negative_02, scenario: "범위 밖", query: "부모님이 돌아가시면 배우자와 자녀의 상속 비율은 어떻게 되나요?", expected: "abstain"}
