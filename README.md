@@ -1,12 +1,25 @@
 # LegalRAG Lab
 
-생활 속 법률 질문을 국가법령정보센터 조문 원문으로 근거를 찾아 보여주는 검색 서비스의 P1 수직 슬라이스(vertical slice)입니다.
+생활 속 법률 질문을 국가법령정보센터 조문 원문으로 근거를 찾아 보여주는 검색 서비스입니다. 법령 수집(Python) → PostgreSQL+pgvector → Spring Boot 검색 API → Vue 검색 UI, 그리고 근거가 부족한 질문에 답변을 보류하는 LLM 게이트와 자동 평가 하니스까지 포함합니다.
 
 > ⚠️ **이 서비스는 법률상담을 대체하지 않습니다.** 검색 결과는 조문 원문 스니펫과 출처 링크일 뿐이며, 법적 판단이나 자문이 아닙니다. 실제 법률 문제는 변호사 등 전문가와 상담하세요.
 
 ## 프로젝트 목적
 
-"이런 상황이면 근로기준법 몇 조에 해당하나?" 같은 생활 질문에, 관련도 높은 법령 조문 원문과 출처(law.go.kr) 링크를 검색해 보여주는 것이 목표입니다. 지금 단계(P1)는 **파이프라인이 끝까지 연결되는지**를 검증하는 수직 슬라이스로, 임베딩은 의미 없는 목(mock) 벡터를 사용합니다 — 실제 검색 품질(semantic relevance)은 아직 검증 대상이 아닙니다.
+"이런 상황이면 근로기준법 몇 조에 해당하나?" 같은 생활 질문에, 관련도 높은 법령 조문 원문과 출처(law.go.kr) 링크를 검색해 보여주는 것이 목표입니다. 기능 구현만이 아니라 **검색 품질을 골든 쿼리셋으로 실측하고, 실패를 분석하고, 개선 가설을 검증(채택/미채택)한 기록**을 함께 남기는 것이 이 저장소의 특징입니다.
+
+## 측정 결과 (2026-07-15, 6개 법률 395개 조문 / 사람 검수 골든셋 v1.1.0)
+
+| 단계 | Recall@5 | MRR | 비고 |
+|---|---:|---:|---|
+| mock 임베딩 (배관 검증) | 0.000 | 0.000 | 의미 검색 없음 — 예상값 |
+| BGE-M3 dense 실연결 | 0.417 | 0.333 | 검수 전 라벨 기준 |
+| + 법령명 prefix 임베딩 | 0.417 | 0.308 | **효과 중립 — 기록 후 유지** |
+| + 골든셋 사람 검수 (v1.1.0) | **0.667** | **0.450** | 실패 원인의 절반이 라벨 누락이었음 |
+| hybrid (pg_trgm) 실험 | 0.667 | 0.431 | **미채택** — A/B 스위치로만 보존 |
+| answerability gate (Qwen) | — | — | **범위 밖 질문 abstain 6/6**, 검색 지연 ~64ms·게이트 ~5s |
+
+남은 알려진 한계: 짧은 생활어 질의가 긴 조문의 표면 어휘("집" 등)에 끌려가는 오귀속 3건 — 항(項) 단위 청킹이 다음 개선 후보입니다.
 
 ## 아키텍처
 
@@ -23,13 +36,17 @@
                  └──────────┬─────────┘
                             │ JdbcTemplate, cosine <=>
                             ▼
-                 ┌────────────────────┐
-                 │ Spring Boot API     │
-                 │ POST /api/search    │
-                 └──────────┬─────────┘
+                 ┌────────────────────┐     ┌──────────────────────┐
+                 │ Spring Boot API     │────▶│ 로컬 LLM (OpenAI 호환) │
+                 │ POST /api/search    │◀────│ answerability gate    │
+                 └──────────┬─────────┘     └──────────────────────┘
                             │ HTTP JSON
-                            ▼
-                       (curl / 클라이언트)
+                ┌───────────┴───────────┐
+                ▼                       ▼
+        ┌──────────────┐        ┌──────────────┐
+        │ Vue 검색 UI   │        │ eval 하니스    │
+        │ (web/)       │        │ Recall@5·MRR  │
+        └──────────────┘        └──────────────┘
 ```
 
 - **ingestion/**: 법령명을 국가법령정보센터 DRF OpenAPI로 조회 → MST(법령일련번호) 해석 → 조문 전문 다운로드 → 조문/항/호 평탄화(flatten) → JSONL로 저장 → 임베딩 계산 후 pgvector에 적재.
@@ -174,10 +191,40 @@ DB_URL=jdbc:postgresql://localhost:5432/legalrag DB_USER=legalrag DB_PASSWORD=le
   scripts/gradle.sh test
 ```
 
+## 검색 품질 평가 (eval/)
+
+골든 쿼리셋(positive 12 · negative 6, 사람 검수 완료 v1.1.0)으로 Recall@5·MRR·abstain을 자동 측정합니다:
+
+```bash
+cd eval
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python run_eval.py --base-url http://localhost:8080 --queries queries.yaml --out-dir results/ --timeout 60
+```
+
+`results/summary_*.md`에 시나리오별 표와 실패 쿼리의 반환 top-3(디버깅용)가 생성됩니다. 라벨 변경 이력과 판정 근거는 별도 검수 기록으로 관리합니다.
+
+## 웹 UI (web/)
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173, /api → localhost:8080 프록시
+VITE_MOCK=1 npm run dev   # 백엔드 없이 mock 데모
+```
+
+## 데모 시나리오 (30–60초)
+
+1. `VITE_MOCK=0` 상태에서 예시 칩 "월급을 못 받았어요" 클릭 → 근로기준법 체불 조문 top-5 + 원문 링크
+2. "전세 보증금을 안 돌려줘요" → 주택임대차보호법·전세사기 특별법 근거
+3. 범위 밖 질문 "협의이혼 절차 알려줘" 입력 → **answerable=false 배너 (직접 근거 부족 안내)**
+4. 결과 카드의 "원문 보기" → law.go.kr 원문 확인
+
 ## 로드맵
 
-- **P2**: BGE-M3 실연결 (`--embedding-mode openai`를 실제 서빙 엔드포인트로 검증), 검색 품질 평가 리포트
-- **P3**: Vue 기반 검색 UI
+- ~~P1: 수직 슬라이스 (ingestion→pgvector→API)~~ ✅
+- ~~P2: BGE-M3 실연결·평가 리포트·answerability gate~~ ✅
+- ~~P3: Vue 검색 UI·Docker Compose·문서~~ ✅ (데모 녹화 제외)
+- P4 (후보): 항 단위 청킹(오귀속 잔여 3건), 판례·행정규칙 확장, 한국어 형태소 full-text 하이브리드 재도전
 
 ---
 
@@ -186,3 +233,4 @@ DB_URL=jdbc:postgresql://localhost:5432/legalrag DB_USER=legalrag DB_PASSWORD=le
 | 날짜 | 변경 요약 |
 |---|---|
 | 2026-07-15 | P1 vertical slice — ingestion CLI·pgvector 스키마·검색 API·mock-embedding E2E | 허니 설계·Sonnet 구현 |
+| 2026-07-15 | P2·P3 — BGE-M3 실측, 골든셋 v1.1.0, hybrid 실험(미채택), answerability gate, Vue UI, 측정 결과 표 | Codex 구현·허니 검수 |

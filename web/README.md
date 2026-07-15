@@ -33,4 +33,4 @@ npm run build
 - 요청: `{"query":"월급을 못 받았어요","topK":5}` (topK 선택, 기본값 5)
 - 응답: `{"query":"...","results":[{"lawName":"근로기준법","articleNo":"43","articleTitle":"임금 지급","snippet":"...","sourceUrl":"https://www.law.go.kr/...","score":0.83}]}`
 - 빈 검색어는 Spring problem-detail 형식의 400 응답을 반환합니다.
-- 향후 선택 필드 `answerable: boolean` 및 추가 필드가 포함되어도 정상 처리합니다.
+- 선택 필드 `answerable`이 `true`이면 근거 조문 배지를, `false`이면 경고와 흐리게 표시한 결과를 보여주며, 누락되거나 `null`이면 기존 결과 화면을 유지합니다.
