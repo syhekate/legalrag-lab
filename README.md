@@ -169,7 +169,9 @@ curl -X POST http://localhost:8080/api/search \
 
 `query`가 비어 있으면 400 (Problem Detail)을 반환합니다.
 
-## 데이터 출처
+## 데이터 출처·참고
+
+"상황을 일상어로 설명하면 법령 조문 근거를 찾아준다"는 문제의식은 MiniLex 등 선행 법령 검색 서비스에서 영감을 받았으며, 본 저장소는 코드·데이터·UI·브랜드를 공유하지 않는 독립 구현입니다.
 
 [국가법령정보센터 DRF OpenAPI](https://open.law.go.kr)의 `lawSearch.do` / `lawService.do` 엔드포인트를 사용합니다. 이용을 위해 open.law.go.kr에서 계정을 만들고 OpenAPI 활용신청 후 OC(기관코드) 값을 발급받아 `LAWGO_OC` 환경변수로 설정해야 합니다. API 키/OC 값은 코드에 커밋하지 않습니다.
 
