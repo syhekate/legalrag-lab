@@ -22,6 +22,7 @@ legalrag:
     base-url: ${LEGALRAG_LLM_BASE_URL:http://localhost:8082}
     model: ${LEGALRAG_LLM_MODEL:local}
     timeout-ms: ${LEGALRAG_LLM_TIMEOUT_MS:8000}
+    max-answer-chars: ${LEGALRAG_LLM_MAX_ANSWER_CHARS:500}
 
 server:
   port: ${SERVER_PORT:8080}

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.legalrag.api.embedding.EmbeddingClient;
+import com.legalrag.api.search.AnswerabilityClient.Judgment;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +65,7 @@ class SearchServiceTest {
 			assertThat(result.score()).isEqualTo(0.82);
 		});
 		assertThat(response.answerable()).isNull();
+		assertThat(response.answer()).isNull();
 		verify(articleRepository).searchHybrid(embedding, "따라와요", 3, 0.7);
 		verify(articleRepository, never()).searchByEmbedding(any(float[].class), anyInt());
 		verify(answerabilityClient, never()).judge(anyString(), any());
@@ -100,11 +102,12 @@ class SearchServiceTest {
 		SearchResponse response = searchService.search("근로자 정의", 5);
 
 		assertThat(response.answerable()).isNull();
+		assertThat(response.answer()).isNull();
 		verify(answerabilityClient, never()).judge(anyString(), any());
 	}
 
 	@Test
-	void enabledGateSetsAnswerableFromClientJudgment() {
+	void enabledGatePropagatesAnswerWhenAnswerableIsTrue() {
 		float[] embedding = new float[]{0.1f, 0.2f};
 		llmProperties.setEnabled(true);
 		when(embeddingClient.embed("근로자 정의")).thenReturn(embedding);
@@ -113,12 +116,34 @@ class SearchServiceTest {
 						"근로기준법", "2", "정의", "근로자는 임금을 목적으로 근로를 제공하는 사람이다.",
 						"https://example.com/2", 0.1)
 		));
-		when(answerabilityClient.judge(eq("근로자 정의"), any())).thenReturn(Optional.of(true));
+		when(answerabilityClient.judge(eq("근로자 정의"), any())).thenReturn(Optional.of(
+				new Judgment(true, "근로기준법 제2조는 근로자를 임금을 목적으로 근로를 제공하는 사람으로 정의합니다.")));
 
 		SearchResponse response = searchService.search("근로자 정의", 5);
 
 		assertThat(response.answerable()).isTrue();
+		assertThat(response.answer()).isEqualTo(
+				"근로기준법 제2조는 근로자를 임금을 목적으로 근로를 제공하는 사람으로 정의합니다.");
 		verify(answerabilityClient).judge(eq("근로자 정의"), any());
+	}
+
+	@Test
+	void enabledGateDropsAnswerWhenAnswerableIsFalse() {
+		float[] embedding = new float[]{0.1f, 0.2f};
+		llmProperties.setEnabled(true);
+		when(embeddingClient.embed("직접 근거 없음")).thenReturn(embedding);
+		when(articleRepository.searchByEmbedding(embedding, 5)).thenReturn(List.of(
+				new ArticleRow(
+						"근로기준법", "2", "정의", "근로자의 정의 조문이다.",
+						"https://example.com/2", 0.1)
+		));
+		when(answerabilityClient.judge(eq("직접 근거 없음"), any())).thenReturn(Optional.of(
+				new Judgment(false, "전달되면 안 되는 답변")));
+
+		SearchResponse response = searchService.search("직접 근거 없음", 5);
+
+		assertThat(response.answerable()).isFalse();
+		assertThat(response.answer()).isNull();
 	}
 
 	@Test
@@ -131,6 +156,7 @@ class SearchServiceTest {
 		SearchResponse response = searchService.search("검색 결과 없음", null);
 
 		assertThat(response.answerable()).isFalse();
+		assertThat(response.answer()).isNull();
 		verify(answerabilityClient, never()).judge(anyString(), any());
 	}
 }

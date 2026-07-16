@@ -1,6 +1,6 @@
 # LegalRAG Lab
 
-생활 속 법률 질문을 국가법령정보센터 조문 원문으로 근거를 찾아 보여주는 검색 서비스입니다. 법령 수집(Python) → PostgreSQL+pgvector → Spring Boot 검색 API → Vue 검색 UI, 그리고 근거가 부족한 질문에 답변을 보류하는 LLM 게이트와 자동 평가 하니스까지 포함합니다.
+생활 속 법률 질문을 국가법령정보센터 조문 원문으로 근거를 찾아 보여주는 검색 서비스입니다. 법령 수집(Python) → PostgreSQL+pgvector → Spring Boot 검색 API → Vue 검색 UI, 그리고 근거가 충분할 때 검색 조문만으로 요약하고 부족하면 답변을 보류하는 LLM 게이트와 자동 평가 하니스까지 포함합니다.
 
 > ⚠️ **이 서비스는 법률상담을 대체하지 않습니다.** 검색 결과는 조문 원문 스니펫과 출처 링크일 뿐이며, 법적 판단이나 자문이 아닙니다. 실제 법률 문제는 변호사 등 전문가와 상담하세요.
 
@@ -44,7 +44,7 @@
                             ▼
                  ┌────────────────────┐     ┌──────────────────────┐
                  │ Spring Boot API     │────▶│ 로컬 LLM (OpenAI 호환) │
-                 │ POST /api/search    │◀────│ answerability gate    │
+                 │ POST /api/search    │◀────│ 판정 + 근거 요약       │
                  └──────────┬─────────┘     └──────────────────────┘
                             │ HTTP JSON
                 ┌───────────┴───────────┐
@@ -116,6 +116,7 @@ scripts/gradle.sh bootRun
 | `legalrag.llm.base-url` | `http://localhost:8082` | `LEGALRAG_LLM_BASE_URL` |
 | `legalrag.llm.model` | `local` | `LEGALRAG_LLM_MODEL` |
 | `legalrag.llm.timeout-ms` | `8000` | `LEGALRAG_LLM_TIMEOUT_MS` |
+| `legalrag.llm.max-answer-chars` | `500` | `LEGALRAG_LLM_MAX_ANSWER_CHARS` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/legalrag` | `DB_URL` |
 | `spring.datasource.username` | `legalrag` | `DB_USER` |
 | `spring.datasource.password` | `legalrag` | `DB_PASSWORD` |
@@ -124,11 +125,11 @@ scripts/gradle.sh bootRun
 
 `LEGALRAG_SEARCH_MODE=dense`(기본값)는 pgvector 코사인 유사도만 사용합니다. `hybrid`는 코사인 유사도와 `pg_trgm`의 본문 키워드 유사도를 함께 계산하며, 응답의 `score`에는 두 신호를 합친 점수가 반환됩니다. `LEGALRAG_SEARCH_DENSE_WEIGHT`로 dense 신호의 가중치를 조절할 수 있고 기본값은 `0.7`입니다. 즉 hybrid 점수는 `dense_weight × cosine_similarity + (1 - dense_weight) × trgm_similarity`입니다.
 
-### 답변 가능성 게이트
+### 답변 가능성 판정과 근거 요약
 
-검색 점수만으로는 범위 밖 질문을 구분하기 어렵습니다. 측정된 코사인 점수 범위가 부정(범위 밖) 질문에서 `0.42–0.60`, 긍정 질문에서 `0.44–0.61`로 겹치기 때문입니다. `LEGALRAG_LLM_ENABLED=true`로 설정하면 검색 후 로컬 OpenAI 호환 LLM의 `/v1/chat/completions`를 호출해, 상위 조문에 질문에 답할 직접 근거가 있는지를 판정합니다. 판정 정책은 **관련 조문은 있으나 직접 근거 없음 → `false`**입니다.
+검색 점수만으로는 범위 밖 질문을 구분하기 어렵습니다. 측정된 코사인 점수 범위가 부정(범위 밖) 질문에서 `0.42–0.60`, 긍정 질문에서 `0.44–0.61`로 겹치기 때문입니다. `LEGALRAG_LLM_ENABLED=true`로 설정하면 검색 후 로컬 OpenAI 호환 LLM의 `/v1/chat/completions`를 한 번 호출해, 상위 조문에 질문에 답할 직접 근거가 있는지 판정하고 근거가 충분한 경우에만 짧은 요약을 생성합니다. 판정 정책은 **관련 조문은 있으나 직접 근거 없음 → `false`**입니다.
 
-게이트가 활성화되면 응답에 `answerable` boolean이 포함됩니다. 검색 결과가 없으면 LLM을 호출하지 않고 `false`를 반환합니다. 게이트가 비활성화되었거나 LLM 호출/응답 판정에 실패하면 이 필드를 생략하여 기존 클라이언트와의 호환성을 유지합니다. 실제 로컬 LLM 주소는 `LEGALRAG_LLM_BASE_URL`로 주입해야 합니다.
+게이트가 활성화되면 응답에 `answerable` boolean이 포함됩니다. 선택 필드 `answer`는 검색 결과로 제공된 조문의 정보만 사용한 2~3문장 요약이며 조문을 `법령명 제N조` 형식으로 인용합니다. `answerable=false`이면 답변을 생성·전달하지 않고, 검색 결과가 없으면 LLM을 호출하지 않은 채 `false`를 반환합니다. 게이트가 비활성화되었거나 LLM 호출/응답 판정에 실패하면 두 필드를 생략하여 기존 클라이언트와의 호환성을 유지합니다. 실제 로컬 LLM 주소는 `LEGALRAG_LLM_BASE_URL`로 주입해야 합니다.
 
 `answerable`은 검색 결과에 직접 근거가 있는지를 돕는 자동 판정일 뿐이며, **법률상담이나 변호사의 법적 판단을 대체하지 않습니다.**
 
@@ -152,6 +153,7 @@ curl -X POST http://localhost:8080/api/search \
 {
   "query": "근로자의 정의가 궁금해요",
   "answerable": true,
+  "answer": "근로기준법 제2조는 근로자를 임금을 목적으로 근로를 제공하는 사람으로 정의합니다. 이 요약은 해당 조문에 제시된 정의를 바탕으로 합니다.",
   "results": [
     {
       "lawName": "근로기준법",
@@ -165,7 +167,7 @@ curl -X POST http://localhost:8080/api/search \
 }
 ```
 
-(P1의 mock 임베딩 모드에서는 `score`가 의미론적 관련도를 반영하지 않습니다 — 배관 검증용입니다. 완전히 같은 텍스트를 질의하면 자기 자신에 대해 score ≈ 1.0이 나오는 성질만 보장합니다.) `answerable`은 위 설정으로 게이트를 활성화한 경우에만 포함됩니다.
+(P1의 mock 임베딩 모드에서는 `score`가 의미론적 관련도를 반영하지 않습니다 — 배관 검증용입니다. 완전히 같은 텍스트를 질의하면 자기 자신에 대해 score ≈ 1.0이 나오는 성질만 보장합니다.) `answerable`과 `answer`는 위 설정으로 게이트를 활성화한 경우에만 포함될 수 있으며, `answerable=false`이면 `answer`는 포함되지 않습니다.
 
 `query`가 비어 있으면 400 (Problem Detail)을 반환합니다.
 

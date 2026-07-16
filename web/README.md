@@ -31,6 +31,7 @@ npm run build
 
 - `POST /api/search`
 - 요청: `{"query":"월급을 못 받았어요","topK":5}` (topK 선택, 기본값 5)
-- 응답: `{"query":"...","results":[{"lawName":"근로기준법","articleNo":"43","articleTitle":"임금 지급","snippet":"...","sourceUrl":"https://www.law.go.kr/...","score":0.83}]}`
+- 응답: `{"query":"...","answerable":true,"answer":"근로기준법 제43조는 ...","results":[{"lawName":"근로기준법","articleNo":"43","articleTitle":"임금 지급","snippet":"...","sourceUrl":"https://www.law.go.kr/...","score":0.83}]}`
 - 빈 검색어는 Spring problem-detail 형식의 400 응답을 반환합니다.
 - 선택 필드 `answerable`이 `true`이면 근거 조문 배지를, `false`이면 경고와 흐리게 표시한 결과를 보여주며, 누락되거나 `null`이면 기존 결과 화면을 유지합니다.
+- 선택 필드 `answer`는 검색된 조문만 근거로 생성한 2~3문장 요약이며, 값이 있으면 결과 목록 위에 표시합니다. `answerable=false`일 때는 생성하지 않으며 응답에서도 생략됩니다.

@@ -2,7 +2,9 @@ package com.legalrag.api.search;
 
 import com.legalrag.api.embedding.EmbeddingClient;
 import com.legalrag.api.search.AnswerabilityClient.ArticleEvidence;
+import com.legalrag.api.search.AnswerabilityClient.Judgment;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -73,13 +75,22 @@ public class SearchService {
 		}
 
 		Boolean answerable = null;
+		String answer = null;
 		if (llmProperties.isEnabled()) {
-			answerable = results.isEmpty()
-					? false
-					: answerabilityClient.judge(query, evidence).orElse(null);
+			if (results.isEmpty()) {
+				answerable = false;
+			} else {
+				Optional<Judgment> judgment = answerabilityClient.judge(query, evidence);
+				if (judgment.isPresent()) {
+					answerable = judgment.get().answerable();
+					if (answerable && judgment.get().answer() != null && !judgment.get().answer().isBlank()) {
+						answer = judgment.get().answer();
+					}
+				}
+			}
 		}
 
-		return new SearchResponse(query, results, answerable);
+		return new SearchResponse(query, results, answerable, answer);
 	}
 
 	static int resolveTopK(Integer requested) {

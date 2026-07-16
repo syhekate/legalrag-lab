@@ -11,6 +11,7 @@ public class LlmProperties {
 	private String baseUrl = "http://localhost:8082";
 	private String model = "local";
 	private int timeoutMs = 8000;
+	private int maxAnswerChars = 500;
 
 	public boolean isEnabled() {
 		return enabled;
@@ -42,5 +43,13 @@ public class LlmProperties {
 
 	public void setTimeoutMs(int timeoutMs) {
 		this.timeoutMs = timeoutMs;
+	}
+
+	public int getMaxAnswerChars() {
+		return maxAnswerChars;
+	}
+
+	public void setMaxAnswerChars(int maxAnswerChars) {
+		this.maxAnswerChars = maxAnswerChars;
 	}
 }

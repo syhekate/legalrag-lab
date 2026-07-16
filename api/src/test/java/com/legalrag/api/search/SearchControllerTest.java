@@ -33,7 +33,11 @@ class SearchControllerTest {
 				"https://www.law.go.kr/법령/근로기준법/제2조", 0.98
 		);
 		when(searchService.search(eq("근로자 정의"), any())).thenReturn(
-				new SearchResponse("근로자 정의", List.of(result))
+				new SearchResponse(
+						"근로자 정의",
+						List.of(result),
+						true,
+						"근로기준법 제2조는 근로자를 임금을 목적으로 근로를 제공하는 사람으로 정의합니다.")
 		);
 
 		mockMvc.perform(post("/api/search")
@@ -45,7 +49,9 @@ class SearchControllerTest {
 				.andExpect(jsonPath("$.results[0].lawName").value("근로기준법"))
 				.andExpect(jsonPath("$.results[0].articleNo").value("2"))
 				.andExpect(jsonPath("$.results[0].score").value(0.98))
-				.andExpect(jsonPath("$.answerable").doesNotExist());
+				.andExpect(jsonPath("$.answerable").value(true))
+				.andExpect(jsonPath("$.answer").value(
+						"근로기준법 제2조는 근로자를 임금을 목적으로 근로를 제공하는 사람으로 정의합니다."));
 	}
 
 	@Test

@@ -15,11 +15,13 @@ import org.springframework.web.client.RestClient;
 public class AnswerabilityClient {
 
 	static final String SYSTEM_PROMPT = """
-			당신은 법률 검색 결과의 답변 가능성을 판정하는 엄격한 심사자입니다.
-			사용자 질문과 검색된 상위 법령 조문을 검토하세요.
-			최소 한 개의 조문에 질문에 답하는 직접적인 근거가 포함된 경우에만 answerable을 true로 판정하세요.
-			질문과 주제가 관련되어 있어도 직접적인 답변 근거가 없으면 false로 판정하세요.
-			오직 다음 형식의 JSON만 응답하세요: {"answerable": true|false}
+			당신은 법률 검색 결과의 답변 가능성을 판정하고 근거 기반 답변을 생성하는 엄격한 시스템입니다.
+			사용자 질문과 검색된 상위 법령 조문만 검토하여 다음 규칙을 모두 따르세요.
+			1. 최소 한 개의 제공 조문에 질문에 직접 답할 근거가 있을 때만 answerable을 true로 판정하세요. 주제만 관련되고 직접 근거가 없으면 false입니다.
+			2. answerable이 true이면 answer를 한국어 2~3문장으로 작성하고, 근거 조문을 '법령명 제N조' 형식으로 문장 안에 인용하세요.
+			3. answer에는 제공된 조문의 정보만 사용하세요. 외부 지식, 법률 조언, 구체적 사안에 대한 판단이나 예측을 포함하지 마세요.
+			4. answerable이 false이면 answer는 반드시 null이어야 합니다.
+			5. 마크다운, 코드 펜스, 설명을 덧붙이지 말고 오직 다음 형식의 JSON 객체만 응답하세요: {"answerable": true|false, "answer": "..."|null}
 			""".strip();
 
 	private static final Logger log = LoggerFactory.getLogger(AnswerabilityClient.class);
@@ -29,19 +31,21 @@ public class AnswerabilityClient {
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
 	private final String model;
+	private final int maxAnswerChars;
 
 	@Autowired
 	public AnswerabilityClient(LlmProperties properties, ObjectMapper objectMapper) {
-		this(createRestClient(properties), objectMapper, properties.getModel());
+		this(createRestClient(properties), objectMapper, properties.getModel(), properties.getMaxAnswerChars());
 	}
 
-	AnswerabilityClient(RestClient restClient, ObjectMapper objectMapper, String model) {
+	AnswerabilityClient(RestClient restClient, ObjectMapper objectMapper, String model, int maxAnswerChars) {
 		this.restClient = restClient;
 		this.objectMapper = objectMapper;
 		this.model = model;
+		this.maxAnswerChars = maxAnswerChars;
 	}
 
-	public Optional<Boolean> judge(String question, List<ArticleEvidence> articles) {
+	public Optional<Judgment> judge(String question, List<ArticleEvidence> articles) {
 		try {
 			ChatCompletionResponse response = restClient.post()
 					.uri("/v1/chat/completions")
@@ -56,18 +60,18 @@ public class AnswerabilityClient {
 					.body(ChatCompletionResponse.class);
 
 			String content = responseContent(response);
-			Optional<Boolean> answerable = parseAnswerable(content);
-			if (answerable.isEmpty()) {
-				log.warn("LLM answerability response could not be parsed");
+			Optional<Judgment> judgment = parseJudgment(content);
+			if (judgment.isEmpty()) {
+				log.warn("LLM answerability and answer response could not be parsed");
 			}
-			return answerable;
+			return judgment;
 		} catch (RuntimeException ex) {
-			log.warn("LLM answerability request failed; continuing without a judgment", ex);
+			log.warn("LLM answerability and answer request failed; continuing without a judgment", ex);
 			return Optional.empty();
 		}
 	}
 
-	Optional<Boolean> parseAnswerable(String content) {
+	Optional<Judgment> parseJudgment(String content) {
 		if (content == null) {
 			return Optional.empty();
 		}
@@ -79,17 +83,54 @@ public class AnswerabilityClient {
 
 		try {
 			JsonNode root = objectMapper.readTree(json);
-			if (!root.isObject() || root.size() != 1) {
+			if (!root.isObject() || root.size() < 1 || root.size() > 2 || !hasOnlyExpectedFields(root)) {
 				return Optional.empty();
 			}
-			JsonNode value = root.get("answerable");
-			if (value == null || !value.isBoolean()) {
+			JsonNode answerableValue = root.get("answerable");
+			if (answerableValue == null || !answerableValue.isBoolean()) {
 				return Optional.empty();
 			}
-			return Optional.of(value.booleanValue());
+
+			boolean answerable = answerableValue.booleanValue();
+			JsonNode answerValue = root.get("answer");
+			String answer = answerable && answerValue != null && answerValue.isTextual()
+					? normalizeAnswer(answerValue.textValue())
+					: null;
+			return Optional.of(new Judgment(answerable, answer));
 		} catch (Exception ex) {
 			return Optional.empty();
 		}
+	}
+
+	private static boolean hasOnlyExpectedFields(JsonNode root) {
+		var fieldNames = root.fieldNames();
+		while (fieldNames.hasNext()) {
+			String fieldName = fieldNames.next();
+			if (!fieldName.equals("answerable") && !fieldName.equals("answer")) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private String normalizeAnswer(String answer) {
+		if (answer == null || answer.isBlank()) {
+			return null;
+		}
+
+		String normalized = answer.strip();
+		if (normalized.length() <= maxAnswerChars) {
+			return normalized;
+		}
+
+		String withinLimit = normalized.substring(0, maxAnswerChars);
+		for (int i = withinLimit.length() - 1; i >= 0; i--) {
+			char current = withinLimit.charAt(i);
+			if (current == '.' || current == '?' || current == '!' || current == '。') {
+				return withinLimit.substring(0, i + 1).stripTrailing();
+			}
+		}
+		return withinLimit.stripTrailing();
 	}
 
 	private static RestClient createRestClient(LlmProperties properties) {
@@ -177,6 +218,9 @@ public class AnswerabilityClient {
 			String articleTitle,
 			String content
 	) {
+	}
+
+	public record Judgment(boolean answerable, String answer) {
 	}
 
 	private record ChatCompletionRequest(String model, int temperature, List<ChatMessage> messages) {
